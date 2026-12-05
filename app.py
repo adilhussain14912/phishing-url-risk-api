@@ -1,8 +1,6 @@
 import gradio as gr
-import uvicorn
-from app.main import app as fastapi_app
-from app.schemas import URLScanRequest
-from app.main import predict_url
+from app.main import predict_url, health_check
+from app.schemas import URLScanRequest, URLScanResponse
 
 def scan_link(url: str):
     if not url or len(url.strip()) < 4:
@@ -26,7 +24,8 @@ demo = gr.Interface(
     ],
 )
 
-app = gr.mount_gradio_app(fastapi_app, demo, path="/")
+demo.app.add_api_route("/health", health_check, methods=["GET"])
+demo.app.add_api_route("/predict", predict_url, methods=["POST"], response_model=URLScanResponse)
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=7860)
+    demo.launch(server_name="0.0.0.0", server_port=7860)
