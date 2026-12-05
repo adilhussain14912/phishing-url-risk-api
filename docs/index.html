@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phishing URL Risk Scoring API & Demo</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --safe: #10b981;
+      --suspicious: #f59e0b;
+      --high: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 2rem 1rem;
+      background: var(--bg); color: var(--text);
+      display: flex; justify-content: center;
+    }
+    .container {
+      width: 100%; max-width: 720px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 2rem;
+    }
+    h1 { margin: 0 0 0.5rem; font-size: 1.5rem; }
+    p.subtitle { margin: 0 0 1.5rem; color: var(--muted); font-size: 0.95rem; line-height: 1.5; }
+    .input-row { display: flex; gap: 0.75rem; margin-bottom: 1rem; }
+    input[type="text"] {
+      flex: 1; padding: 0.75rem 1rem; border-radius: 8px;
+      border: 1px solid var(--border); background: #0f172a;
+      color: var(--text); font-size: 1rem;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--accent); }
+    button {
+      padding: 0.75rem 1.25rem; border-radius: 8px; border: none;
+      background: var(--accent); color: white; font-weight: 600;
+      cursor: pointer; font-size: 0.95rem;
+    }
+    button:hover { background: var(--accent-hover); }
+    .examples { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
+    .chip {
+      background: #0f172a; border: 1px solid var(--border);
+      color: var(--muted); padding: 0.4rem 0.75rem; border-radius: 6px;
+      font-size: 0.8rem; cursor: pointer;
+    }
+    .chip:hover { color: var(--text); border-color: var(--accent); }
+    .result-box {
+      background: #0f172a; border: 1px solid var(--border);
+      border-radius: 8px; padding: 1.25rem; display: none;
+    }
+    .badge {
+      display: inline-block; padding: 0.3rem 0.75rem; border-radius: 999px;
+      font-weight: 700; font-size: 0.85rem; margin-bottom: 0.75rem;
+    }
+    .SAFE { background: rgba(16,185,129,0.15); color: var(--safe); }
+    .SUSPICIOUS { background: rgba(245,158,11,0.15); color: var(--suspicious); }
+    .HIGH_RISK { background: rgba(239,68,68,0.15); color: var(--high); }
+    pre {
+      background: #020617; padding: 1rem; border-radius: 6px;
+      overflow-x: auto; font-size: 0.85rem; color: #e2e8f0; margin: 0.75rem 0 0;
+    }
+    .footer {
+      margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border);
+      font-size: 0.85rem; color: var(--muted); display: flex; justify-content: space-between;
+    }
+    .footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Phishing URL Risk Scoring Demo</h1>
+    <p class="subtitle">
+      Live browser inference powered by the trained Scikit-learn Random Forest classifier (exported to JSON) and lexical URL feature extraction. Unlimited evaluations with no API quotas.
+    </p>
+
+    <div class="input-row">
+      <input id="urlInput" type="text" placeholder="http://secure-paypal-update.xyz/login" />
+      <button id="scanBtn" onclick="runScan()">Scan URL</button>
+    </div>
+
+    <div class="examples">
+      <button class="chip" onclick="setExample('https://github.com/fastapi/fastapi')">https://github.com/fastapi/fastapi</button>
+      <button class="chip" onclick="setExample('http://secure-paypal-update.xyz/login')">http://secure-paypal-update.xyz/login</button>
+      <button class="chip" onclick="setExample('http://192.168.1.50/login/verify-account')">http://192.168.1.50/login/verify-account</button>
+      <button class="chip" onclick="setExample('http://google.com@malicious-redirect-login.top/banking/verify')">http://google.com@malicious-redirect-login.top/banking/verify</button>
+    </div>
+
+    <div id="resultBox" class="result-box">
+      <div id="verdictBadge" class="badge"></div>
+      <div id="scoreText" style="font-size: 1.1rem; font-weight: 600;"></div>
+      <pre id="jsonOutput"></pre>
+    </div>
+
+    <div class="footer">
+      <span>FastAPI + Scikit-learn Random Forest</span>
+      <a href="https://github.com/adilhussain14912/phishing-url-risk-api" target="_blank">View FastAPI Source & Docker Setup on GitHub &rarr;</a>
+    </div>
+  </div>
+
+  <script>
+    const SUSPICIOUS_KEYWORDS = ["login", "verify", "secure", "account", "update", "banking", "free"];
+    let forest = null;
+
+    async function loadModel() {
+      if (!forest) {
+        const res = await fetch("./phishing_model.json");
+        forest = await res.json();
+      }
+      return forest;
+    }
+
+    function extractUrlFeatures(url) {
+      const normalized = url.includes("://") ? url : `http://${url}`;
+      let parsed;
+      try {
+        parsed = new URL(normalized);
+      } catch {
+        parsed = { hostname: "", pathname: "", protocol: "http:" };
+      }
+
+      // Match Python urllib.parse.urlparse().netloc behavior (includes userinfo@host:port)
+      const afterScheme = normalized.split("://")[1] || "";
+      const netloc = afterScheme.split("/")[0].split("?")[0].split("#")[0].toLowerCase();
+      const path = (parsed.pathname || "").toLowerCase();
+      const full = url.toLowerCase();
+      const scheme = (parsed.protocol || "http:").replace(":", "").toLowerCase();
+
+      const hostWithoutPort = netloc.split(":")[0];
+      const hasIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(hostWithoutPort) ? 1.0 : 0.0;
+      const keywordHits = SUSPICIOUS_KEYWORDS.reduce((acc, kw) => acc + (full.includes(kw) ? 1 : 0), 0);
+
+      return [
+        url.length,
+        (netloc.match(/\./g) || []).length,
+        (url.match(/-/g) || []).length,
+        (url.match(/@/g) || []).length,
+        scheme === "https" ? 1.0 : 0.0,
+        hasIp,
+        keywordHits,
+        path.length
+      ];
+    }
+
+    function predictPhishProb(trees, features) {
+      let probSum = 0;
+      for (const t of trees) {
+        let node = 0;
+        while (t.children_left[node] !== -1) {
+          const featIdx = t.feature[node];
+          if (features[featIdx] <= t.threshold[node]) {
+            node = t.children_left[node];
+          } else {
+            node = t.children_right[node];
+          }
+        }
+        const counts = t.value[node];
+        const total = counts[0] + counts[1];
+        probSum += total > 0 ? counts[1] / total : 0;
+      }
+      return probSum / trees.length;
+    }
+
+    function setExample(url) {
+      document.getElementById("urlInput").value = url;
+      runScan();
+    }
+
+    async function runScan() {
+      const url = document.getElementById("urlInput").value.trim();
+      if (!url) return;
+
+      const trees = await loadModel();
+      const features = extractUrlFeatures(url);
+      const phishProb = predictPhishProb(trees, features);
+      const isPhishing = phishProb >= 0.5;
+      const verdict = phishProb >= 0.8 ? "HIGH_RISK" : (phishProb >= 0.5 ? "SUSPICIOUS" : "SAFE");
+      const riskScore = Number(phishProb.toFixed(4));
+
+      const badge = document.getElementById("verdictBadge");
+      badge.className = `badge ${verdict}`;
+      badge.textContent = verdict;
+
+      document.getElementById("scoreText").textContent = `Phishing Risk Score: ${riskScore}`;
+      document.getElementById("jsonOutput").textContent = JSON.stringify({
+        url,
+        is_phishing: isPhishing,
+        risk_score: riskScore,
+        verdict
+      }, null, 2);
+
+      document.getElementById("resultBox").style.display = "block";
+    }
+
+    loadModel();
+  </script>
+</body>
+</html>
