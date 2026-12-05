@@ -1,4 +1,5 @@
 import gradio as gr
+import uvicorn
 from app.main import app as fastapi_app
 from app.schemas import URLScanRequest
 from app.main import predict_url
@@ -17,7 +18,7 @@ demo = gr.Interface(
         gr.Number(label="Phishing Risk Score (0.0 - 1.0)"),
     ],
     title="Phishing URL Risk Scoring API & Demo",
-    description="Enter a URL to test the Scikit-learn Random Forest model, or visit /api/docs for the REST API Swagger UI.",
+    description="Enter a URL to test the Scikit-learn Random Forest model, or visit /docs for the REST API Swagger UI.",
     examples=[
         ["https://github.com/fastapi/fastapi"],
         ["http://secure-paypal-update.xyz/login"],
@@ -26,3 +27,6 @@ demo = gr.Interface(
 )
 
 app = gr.mount_gradio_app(fastapi_app, demo, path="/")
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=7860)
