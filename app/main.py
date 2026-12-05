@@ -1,6 +1,6 @@
 from pathlib import Path
 import joblib
-from fastapi import FastAPI,  HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import RedirectResponse
 from app.features import extract_url_features
 from app.schemas import URLScanRequest, URLScanResponse
@@ -13,7 +13,7 @@ ml_models = {}
 def get_model():
     if "phishing_clf" not in ml_models:
         if not MODEL_PATH.exists():
-            raise RuntimeError(f"Model artifact not found at {MODEL_PATX}")
+            raise RuntimeError(f"Model artifact not found at {MODEL_PATH}")
         ml_models["phishing_clf"] = joblib.load(MODEL_PATH)
     return ml_models["phishing_clf"]
 
