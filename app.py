@@ -1,9 +1,7 @@
 import gradio as gr
-import spaces
 from app.main import predict_url, health_check
 from app.schemas import URLScanRequest, URLScanResponse
 
-@spaces.GPU
 def scan_link(url: str):
     if not url or len(url.strip()) < 4:
         return "INVALID_INPUT", 0.0
