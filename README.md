@@ -1,3 +1,13 @@
+---
+title: Phishing URL Risk Scoring API
+emoji: 🛡️
+colorFrom: blue
+colorTo: red
+sdk: gradio
+python_version: "3.12"
+app_file: app.py
+pinned: false
+---
 # Phishing URL Risk Scoring API
 
 A containerized machine learning microservice that evaluates URLs in real time to detect phishing patterns and return a structured risk score.
